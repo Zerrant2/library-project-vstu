@@ -1,0 +1,32 @@
+# Doxyfile — конфигурация генерации документации API для Library Management System
+
+PROJECT_NAME           = "Library Management System"
+PROJECT_NUMBER         = "2.1.0"
+PROJECT_BRIEF          = "Консольное ПО учёта библиотечного фонда на C++17 с паттернами GoF"
+OUTPUT_DIRECTORY       = docs/api
+OUTPUT_LANGUAGE        = Russian
+INPUT                  = include src README.md
+INPUT_ENCODING         = UTF-8
+FILE_PATTERNS          = *.h *.cpp *.md
+RECURSIVE              = YES
+USE_MDFILE_AS_MAINPAGE = README.md
+
+EXTRACT_ALL            = YES
+EXTRACT_PRIVATE        = NO
+EXTRACT_STATIC         = YES
+JAVADOC_AUTOBRIEF      = YES
+WARN_IF_UNDOCUMENTED   = YES
+
+GENERATE_HTML          = YES
+HTML_OUTPUT            = html
+GENERATE_LATEX         = NO
+GENERATE_TREEVIEW      = YES
+SEARCHENGINE           = YES
+
+HAVE_DOT               = YES
+UML_LOOK               = YES
+CLASS_GRAPH            = YES
+COLLABORATION_GRAPH    = YES
+CALL_GRAPH             = YES
+CALLER_GRAPH           = YES
+DOT_IMAGE_FORMAT       = svg
