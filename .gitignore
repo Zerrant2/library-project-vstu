@@ -1,0 +1,7 @@
+﻿build/
+docs/api/
+*.exe
+*.o
+*.gcno
+*.gcda
+*.gcov
