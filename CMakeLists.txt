@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(LibraryManagementSystem VERSION 1.0.0 LANGUAGES CXX)
+project(LibraryManagementSystem VERSION 1.1.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -16,3 +16,12 @@ target_include_directories(library_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/inclu
 
 add_executable(library src/main.cpp)
 target_link_libraries(library PRIVATE library_core)
+
+enable_testing()
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/third_party/googletest/CMakeLists.txt")
+    add_subdirectory(third_party/googletest)
+    add_executable(library_tests tests/tests.cpp)
+    target_link_libraries(library_tests PRIVATE library_core GTest::gtest_main)
+    include(GoogleTest)
+    gtest_discover_tests(library_tests)
+endif()

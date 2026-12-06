@@ -1,5 +1,6 @@
 ﻿build/
 docs/api/
+third_party/
 *.exe
 *.o
 *.gcno
