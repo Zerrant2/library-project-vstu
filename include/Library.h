@@ -4,21 +4,32 @@
 #include "Book.h"
 #include "Magazine.h"
 #include "Publication.h"
+#include "PublicationFactory.h"
 #include "Reader.h"
+#include "SearchStrategy.h"
 #include <iostream>
 #include <memory>
 #include <string>
 #include <vector>
 
-// Класс «Библиотека» — управление каталогом изданий и читателями
+// Класс «Библиотека» — реализован по паттерну Meyers Singleton (потокобезопасен в C++11+)
 class Library {
 private:
     std::vector<std::shared_ptr<Publication>> publications_;
     std::vector<Reader> readers_;
+    std::unique_ptr<SearchStrategy> searchStrategy_;
     static constexpr std::size_t kMaxPublications = 1000;
 
+    Library();
+    ~Library() = default;
+
 public:
-    Library() = default;
+    static Library& getInstance();
+
+    Library(const Library&) = delete;
+    Library& operator=(const Library&) = delete;
+    Library(Library&&) = delete;
+    Library& operator=(Library&&) = delete;
 
     // Управление каталогом и читателями
     void addPublication(std::shared_ptr<Publication> pub);
@@ -28,7 +39,13 @@ public:
     void issuePublication(const std::string& isbn, const std::string& cardNumber);
     void returnPublication(const std::string& isbn, const std::string& cardNumber);
 
-    // Поиск
+    // Поиск с применением паттерна Strategy
+    void setSearchStrategy(std::unique_ptr<SearchStrategy> strategy);
+    std::vector<std::shared_ptr<Publication>> search(
+        const std::string& query, const SearchStrategy& strategy) const;
+    std::vector<std::shared_ptr<Publication>> search(const std::string& query) const;
+
+    // Совместимость с API ЛР №1–2
     std::shared_ptr<Publication> findPublication(const std::string& query) const;
     std::shared_ptr<Publication> findByIsbn(const std::string& isbn) const;
     std::vector<std::shared_ptr<Publication>> searchPublications(const std::string& query) const;
@@ -44,7 +61,7 @@ public:
     const std::vector<std::shared_ptr<Publication>>& getPublications() const { return publications_; }
     const std::vector<Reader>& getReaders() const { return readers_; }
 
-    // Сохранение и загрузка (опциональное требование)
+    // Сохранение и загрузка (использует PublicationFactory)
     void saveToFile(const std::string& filename) const;
     void loadFromFile(const std::string& filename);
     void clear();

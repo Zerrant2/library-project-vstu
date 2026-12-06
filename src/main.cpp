@@ -1,7 +1,8 @@
-#include "Book.h"
 #include "Library.h"
-#include "Magazine.h"
+#include "PublicationDecorator.h"
+#include "PublicationFactory.h"
 #include "Reader.h"
+#include "SearchStrategy.h"
 #include <iostream>
 #include <limits>
 #include <memory>
@@ -18,12 +19,12 @@ void clearInputLine() {
 }
 
 void printMenu() {
-    std::cout << "\n===== Система учёта библиотеки =====\n"
-              << "1. Добавить издание (книга / журнал)\n"
+    std::cout << "\n===== Система учёта библиотеки (v2.0 — GoF Patterns) =====\n"
+              << "1. Добавить издание (через PublicationFactory)\n"
               << "2. Добавить читателя\n"
               << "3. Выдать издание\n"
               << "4. Вернуть издание\n"
-              << "5. Поиск издания\n"
+              << "5. Поиск издания (выбор SearchStrategy)\n"
               << "6. Вывести все издания и отчёт\n"
               << "7. Сохранить данные в файл\n"
               << "8. Загрузить данные из файла\n"
@@ -32,16 +33,11 @@ void printMenu() {
 }
 
 void handleAddPublication(Library& library) {
-    int typeChoice = 0;
-    std::cout << "Тип издания (1 — Книга, 2 — Журнал): ";
-    if (!(std::cin >> typeChoice)) {
-        std::cin.clear();
-        clearInputLine();
-        throw std::invalid_argument("Ожидалось число 1 или 2");
-    }
-    clearInputLine();
+    std::string typeName;
+    std::cout << "Тип издания (book / magazine): ";
+    std::getline(std::cin, typeName);
 
-    std::string title, isbn;
+    std::string title, isbn, extra1, extra2;
     int year = 0;
     std::cout << "Название: ";
     std::getline(std::cin, title);
@@ -55,31 +51,36 @@ void handleAddPublication(Library& library) {
     std::cout << "ISBN/ISSN: ";
     std::getline(std::cin, isbn);
 
-    if (typeChoice == 1) {
-        std::string author, genre;
+    if (typeName == "book" || typeName == "Book" || typeName == "книга") {
         std::cout << "Автор: ";
-        std::getline(std::cin, author);
+        std::getline(std::cin, extra1);
         std::cout << "Жанр: ";
-        std::getline(std::cin, genre);
-        library.addPublication(std::make_shared<Book>(title, year, isbn, author, genre));
-        std::cout << "Книга успешно добавлена.\n";
-    } else if (typeChoice == 2) {
-        int issueNum = 0;
-        std::string periodicity;
-        std::cout << "Номер выпуска: ";
-        if (!(std::cin >> issueNum)) {
-            std::cin.clear();
-            clearInputLine();
-            throw std::invalid_argument("Номер выпуска должен быть целым числом");
-        }
-        clearInputLine();
-        std::cout << "Периодичность: ";
-        std::getline(std::cin, periodicity);
-        library.addPublication(std::make_shared<Magazine>(title, year, isbn, issueNum, periodicity));
-        std::cout << "Журнал успешно добавлен.\n";
+        std::getline(std::cin, extra2);
     } else {
-        throw std::invalid_argument("Неизвестный тип издания");
+        std::cout << "Номер выпуска: ";
+        std::getline(std::cin, extra1);
+        std::cout << "Периодичность: ";
+        std::getline(std::cin, extra2);
     }
+
+    auto pub = PublicationFactory::createFromTypeName(typeName, title, year, isbn, extra1, extra2);
+
+    std::cout << "Метка издания (0 — без метки, 1 — Редкое издание, 2 — Новинка): ";
+    int badge = 0;
+    if (std::cin >> badge) {
+        clearInputLine();
+        if (badge == 1) {
+            pub = std::make_shared<RareBookDecorator>(pub);
+        } else if (badge == 2) {
+            pub = std::make_shared<NewArrivalDecorator>(pub);
+        }
+    } else {
+        std::cin.clear();
+        clearInputLine();
+    }
+
+    library.addPublication(std::move(pub));
+    std::cout << "Издание успешно добавлено.\n";
 }
 
 void handleAddReader(Library& library) {
@@ -112,11 +113,37 @@ void handleReturn(Library& library) {
     std::cout << "Издание возвращено в библиотеку.\n";
 }
 
-void handleSearch(const Library& library) {
+void handleSearch(Library& library) {
+    std::cout << "Стратегия поиска (1 — по названию, 2 — по автору, 3 — по году, 4 — по жанру): ";
+    int strat = 1;
+    if (!(std::cin >> strat)) {
+        std::cin.clear();
+        clearInputLine();
+        throw std::invalid_argument("Ожидалось число от 1 до 4");
+    }
+    clearInputLine();
+
+    switch (strat) {
+        case 1:
+            library.setSearchStrategy(std::make_unique<SearchByTitle>());
+            break;
+        case 2:
+            library.setSearchStrategy(std::make_unique<SearchByAuthor>());
+            break;
+        case 3:
+            library.setSearchStrategy(std::make_unique<SearchByYear>());
+            break;
+        case 4:
+            library.setSearchStrategy(std::make_unique<SearchByGenre>());
+            break;
+        default:
+            throw std::invalid_argument("Неизвестная стратегия поиска");
+    }
+
     std::string query;
-    std::cout << "Введите название (или его часть) либо ISBN/ISSN: ";
+    std::cout << "Поисковый запрос: ";
     std::getline(std::cin, query);
-    auto found = library.searchPublications(query);
+    auto found = library.search(query);
     if (found.empty()) {
         std::cout << "Издания по запросу \"" << query << "\" не найдены.\n";
         return;
@@ -135,7 +162,7 @@ int main() {
     SetConsoleCP(CP_UTF8);
 #endif
 
-    Library library;
+    Library& library = Library::getInstance();
     int choice = -1;
 
     while (true) {

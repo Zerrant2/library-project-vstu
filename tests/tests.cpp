@@ -2,13 +2,16 @@
 #include "Book.h"
 #include "Library.h"
 #include "Magazine.h"
+#include "PublicationDecorator.h"
+#include "PublicationFactory.h"
 #include "Reader.h"
+#include "SearchStrategy.h"
 #include <cstdio>
 #include <memory>
 #include <sstream>
 #include <stdexcept>
 
-// ===================== Тесты класса Book =====================
+// ===================== Регрессионные тесты из ЛР №2 =====================
 
 TEST(BookTest, CreateValidBook) {
     Book b("1984", 1949, "978-0451524935", "Orwell", "Dystopia");
@@ -22,14 +25,10 @@ TEST(BookTest, CreateValidBook) {
 }
 
 TEST(BookTest, BoundaryInvalidArgumentsThrow) {
-    // Пустое название
     EXPECT_THROW(Book("", 1949, "ISBN-1", "Orwell", "Dystopia"), std::invalid_argument);
-    // Отрицательный год и нулевой год
     EXPECT_THROW(Book("1984", -10, "ISBN-1", "Orwell", "Dystopia"), std::invalid_argument);
     EXPECT_THROW(Book("1984", 0, "ISBN-1", "Orwell", "Dystopia"), std::invalid_argument);
-    // Год за верхней границей
     EXPECT_THROW(Book("Future", 2101, "ISBN-1", "Author", "Sci-Fi"), std::invalid_argument);
-    // Пустой ISBN / автор / жанр
     EXPECT_THROW(Book("1984", 1949, "", "Orwell", "Dystopia"), std::invalid_argument);
     EXPECT_THROW(Book("1984", 1949, "ISBN-1", "", "Dystopia"), std::invalid_argument);
     EXPECT_THROW(Book("1984", 1949, "ISBN-1", "Orwell", ""), std::invalid_argument);
@@ -43,8 +42,6 @@ TEST(BookTest, DisplayAndSerializeContainKeyFields) {
     EXPECT_NE(oss.str().find("Robert Martin"), std::string::npos);
     EXPECT_NE(b.serialize().find("BOOK|Clean Code|2008|978-0132350884"), std::string::npos);
 }
-
-// ===================== Тесты класса Magazine =====================
 
 TEST(MagazineTest, CreateValidMagazine) {
     Magazine m("IEEE Software", 2025, "0740-7459", 3, "Bimonthly");
@@ -62,8 +59,6 @@ TEST(MagazineTest, InvalidIssueNumberOrPeriodicityThrows) {
     EXPECT_THROW(Magazine("Nature", 2025, "0028-0836", -5, "Weekly"), std::invalid_argument);
     EXPECT_THROW(Magazine("Nature", 2025, "0028-0836", 1, ""), std::invalid_argument);
 }
-
-// ===================== Тесты класса Reader =====================
 
 TEST(ReaderTest, CreateAndManageIssuedList) {
     Reader r("Петров П.П.", "R-100");
@@ -85,21 +80,24 @@ TEST(ReaderTest, EmptyFieldsThrow) {
     EXPECT_THROW(Reader("Петров П.П.", ""), std::invalid_argument);
 }
 
-// ===================== Фикстура для тестов класса Library =====================
-
 class LibraryFixture : public ::testing::Test {
 protected:
-    Library lib;
+    Library& lib = Library::getInstance();
 
     void SetUp() override {
-        lib.addPublication(std::make_shared<Book>(
-            "1984", 1949, "978-0451524935", "Orwell", "Dystopia"));
-        lib.addPublication(std::make_shared<Book>(
-            "Design Patterns", 1994, "978-0201633610", "Gamma", "Computer Science"));
-        lib.addPublication(std::make_shared<Magazine>(
-            "IEEE Software", 2025, "0740-7459", 2, "Bimonthly"));
+        lib.clear();
+        lib.addPublication(PublicationFactory::create(
+            PublicationFactory::Type::Book, "1984", 1949, "978-0451524935", "Orwell", "Dystopia"));
+        lib.addPublication(PublicationFactory::create(
+            PublicationFactory::Type::Book, "Design Patterns", 1994, "978-0201633610", "Gamma", "Computer Science"));
+        lib.addPublication(PublicationFactory::create(
+            PublicationFactory::Type::Magazine, "IEEE Software", 2025, "0740-7459", "2", "Bimonthly"));
         lib.addReader(Reader("Иванов И.И.", "R-001"));
         lib.addReader(Reader("Сидорова А.А.", "R-002"));
+    }
+
+    void TearDown() override {
+        lib.clear();
     }
 };
 
@@ -157,24 +155,23 @@ TEST_F(LibraryFixture, IssueNonExistentPublicationOrReaderThrows) {
 }
 
 TEST_F(LibraryFixture, ReturnNotIssuedOrWrongReaderThrows) {
-    // Попытка вернуть невыданное издание
     EXPECT_THROW(lib.returnPublication("978-0451524935", "R-001"), std::runtime_error);
-    // Выдаём R-001, пытаемся вернуть от имени R-002
     lib.issuePublication("978-0451524935", "R-001");
     EXPECT_THROW(lib.returnPublication("978-0451524935", "R-002"), std::runtime_error);
 }
 
 TEST_F(LibraryFixture, SaveAndLoadFromFileRoundTrip) {
-    const std::string fname = "build/test_library_save.txt";
+    const std::string fname = "build/test_library_save_v2.txt";
     lib.issuePublication("0740-7459", "R-002");
     lib.saveToFile(fname);
 
-    Library loaded;
-    loaded.loadFromFile(fname);
-    EXPECT_EQ(loaded.getPublicationCount(), 3u);
-    EXPECT_EQ(loaded.getReaderCount(), 2u);
+    lib.clear();
+    EXPECT_EQ(lib.getPublicationCount(), 0u);
+    lib.loadFromFile(fname);
+    EXPECT_EQ(lib.getPublicationCount(), 3u);
+    EXPECT_EQ(lib.getReaderCount(), 2u);
 
-    auto mag = loaded.findByIsbn("0740-7459");
+    auto mag = lib.findByIsbn("0740-7459");
     ASSERT_NE(mag, nullptr);
     EXPECT_TRUE(mag->isIssued());
     EXPECT_EQ(mag->getIssuedToCard(), "R-002");
@@ -193,13 +190,100 @@ TEST_F(LibraryFixture, DisplayAndReportOutput) {
 }
 
 TEST(LibraryBoundaryTest, MaxPublicationsOverflowThrows) {
-    Library bigLib;
+    Library& bigLib = Library::getInstance();
+    bigLib.clear();
     for (int i = 0; i < 1000; ++i) {
-        bigLib.addPublication(std::make_shared<Book>(
+        bigLib.addPublication(PublicationFactory::create(
+            PublicationFactory::Type::Book,
             "Book " + std::to_string(i), 2020, "ISBN-" + std::to_string(i), "Author", "Genre"));
     }
     EXPECT_EQ(bigLib.getPublicationCount(), 1000u);
     EXPECT_THROW(
-        bigLib.addPublication(std::make_shared<Book>("Overflow", 2020, "ISBN-OVER", "A", "G")),
+        bigLib.addPublication(PublicationFactory::create(
+            PublicationFactory::Type::Book, "Overflow", 2020, "ISBN-OVER", "A", "G")),
         std::overflow_error);
+    bigLib.clear();
+}
+
+// ===================== Новые тесты паттернов GoF (ЛР №3) =====================
+
+TEST(SingletonPatternTest, GetInstanceReturnsSameAddress) {
+    Library& first = Library::getInstance();
+    Library& second = Library::getInstance();
+    EXPECT_EQ(&first, &second);
+}
+
+TEST(FactoryPatternTest, CreateBookAndMagazineByEnumAndString) {
+    auto book = PublicationFactory::createFromTypeName(
+        "book", "Refactoring", 2018, "978-0134757599", "Martin Fowler", "Software Engineering");
+    ASSERT_NE(book, nullptr);
+    EXPECT_EQ(book->getType(), "Book");
+
+    auto mag = PublicationFactory::createFromTypeName(
+        "MAGAZINE", "ACM Queue", 2025, "1542-7730", "6", "Bimonthly");
+    ASSERT_NE(mag, nullptr);
+    EXPECT_EQ(mag->getType(), "Magazine");
+}
+
+TEST(FactoryPatternTest, InvalidTypeOrIssueThrows) {
+    EXPECT_THROW(
+        PublicationFactory::createFromTypeName("newspaper", "News", 2025, "111", "A", "B"),
+        std::invalid_argument);
+    EXPECT_THROW(
+        PublicationFactory::create(PublicationFactory::Type::Magazine, "Mag", 2025, "222", "abc", "Monthly"),
+        std::invalid_argument);
+}
+
+TEST_F(LibraryFixture, StrategySearchByTitleAndYear) {
+    auto byTitle = lib.search("1984", SearchByTitle());
+    ASSERT_EQ(byTitle.size(), 1u);
+    EXPECT_EQ(byTitle[0]->getTitle(), "1984");
+
+    auto byYear = lib.search("2025", SearchByYear());
+    ASSERT_EQ(byYear.size(), 1u);
+    EXPECT_EQ(byYear[0]->getTitle(), "IEEE Software");
+}
+
+TEST_F(LibraryFixture, StrategySearchByAuthorAndGenre) {
+    auto byAuthor = lib.search("gamma", SearchByAuthor());
+    ASSERT_EQ(byAuthor.size(), 1u);
+    EXPECT_EQ(byAuthor[0]->getTitle(), "Design Patterns");
+
+    auto byGenre = lib.search("dystopia", SearchByGenre());
+    ASSERT_EQ(byGenre.size(), 1u);
+    EXPECT_EQ(byGenre[0]->getTitle(), "1984");
+}
+
+TEST_F(LibraryFixture, StrategyCompositionSwitchInLibrary) {
+    lib.setSearchStrategy(std::make_unique<SearchByAuthor>());
+    auto res = lib.search("Orwell");
+    ASSERT_EQ(res.size(), 1u);
+    EXPECT_EQ(res[0]->getTitle(), "1984");
+
+    EXPECT_THROW(lib.setSearchStrategy(nullptr), std::invalid_argument);
+}
+
+TEST_F(LibraryFixture, DecoratorExtendsDisplayAndSupportsSearch) {
+    auto base = PublicationFactory::create(
+        PublicationFactory::Type::Book, "The Art of Computer Programming", 1968,
+        "978-0201896831", "Donald Knuth", "Algorithms");
+    auto rareNew = std::make_shared<NewArrivalDecorator>(
+        std::make_shared<RareBookDecorator>(base));
+
+    lib.addPublication(rareNew);
+    std::ostringstream oss;
+    rareNew->display(oss);
+    EXPECT_NE(oss.str().find("[НОВИНКА]"), std::string::npos);
+    EXPECT_NE(oss.str().find("[РЕДКОЕ ИЗДАНИЕ]"), std::string::npos);
+    EXPECT_NE(oss.str().find("Donald Knuth"), std::string::npos);
+
+    // Стратегии поиска корректно работают и с декорированными изданиями
+    auto byAuthor = lib.search("knuth", SearchByAuthor());
+    ASSERT_EQ(byAuthor.size(), 1u);
+    EXPECT_EQ(byAuthor[0]->getIsbn(), "978-0201896831");
+}
+
+TEST(DecoratorPatternTest, NullWrappedThrows) {
+    EXPECT_THROW(RareBookDecorator(nullptr), std::invalid_argument);
+    EXPECT_THROW(NewArrivalDecorator(nullptr), std::invalid_argument);
 }

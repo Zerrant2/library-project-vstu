@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(LibraryManagementSystem VERSION 1.1.0 LANGUAGES CXX)
+project(LibraryManagementSystem VERSION 2.0.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -10,6 +10,9 @@ add_library(library_core STATIC
     src/Book.cpp
     src/Magazine.cpp
     src/Reader.cpp
+    src/PublicationFactory.cpp
+    src/PublicationDecorator.cpp
+    src/SearchStrategy.cpp
     src/Library.cpp
 )
 target_include_directories(library_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)

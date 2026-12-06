@@ -1,16 +1,10 @@
 #include "Library.h"
 #include <algorithm>
-#include <cctype>
 #include <fstream>
 #include <sstream>
 #include <stdexcept>
 
 namespace {
-std::string toLowerAscii(std::string s) {
-    std::transform(s.begin(), s.end(), s.begin(),
-                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    return s;
-}
 
 std::vector<std::string> splitLine(const std::string& line, char delim) {
     std::vector<std::string> parts;
@@ -21,7 +15,16 @@ std::vector<std::string> splitLine(const std::string& line, char delim) {
     }
     return parts;
 }
+
 } // namespace
+
+Library::Library()
+    : searchStrategy_(std::make_unique<SearchByTitle>()) {}
+
+Library& Library::getInstance() {
+    static Library instance;
+    return instance;
+}
 
 void Library::addPublication(std::shared_ptr<Publication> pub) {
     if (!pub) {
@@ -80,6 +83,28 @@ void Library::returnPublication(const std::string& isbn, const std::string& card
     readerIt->removeIssuedPublication(isbn);
 }
 
+void Library::setSearchStrategy(std::unique_ptr<SearchStrategy> strategy) {
+    if (!strategy) {
+        throw std::invalid_argument("Стратегия поиска не может быть пустой");
+    }
+    searchStrategy_ = std::move(strategy);
+}
+
+std::vector<std::shared_ptr<Publication>> Library::search(
+    const std::string& query, const SearchStrategy& strategy) const {
+    std::vector<std::shared_ptr<Publication>> result;
+    for (const auto& pub : publications_) {
+        if (strategy.matches(*pub, query)) {
+            result.push_back(pub);
+        }
+    }
+    return result;
+}
+
+std::vector<std::shared_ptr<Publication>> Library::search(const std::string& query) const {
+    return search(query, *searchStrategy_);
+}
+
 std::shared_ptr<Publication> Library::findByIsbn(const std::string& isbn) const {
     for (const auto& pub : publications_) {
         if (pub->getIsbn() == isbn) {
@@ -93,32 +118,21 @@ std::shared_ptr<Publication> Library::findPublication(const std::string& query) 
     if (query.empty()) {
         return nullptr;
     }
-    auto byIsbn = findByIsbn(query);
-    if (byIsbn) {
+    if (auto byIsbn = findByIsbn(query)) {
         return byIsbn;
     }
-    std::string qLower = toLowerAscii(query);
-    for (const auto& pub : publications_) {
-        if (toLowerAscii(pub->getTitle()).find(qLower) != std::string::npos) {
-            return pub;
-        }
-    }
-    return nullptr;
+    auto found = search(query, SearchByTitle());
+    return found.empty() ? nullptr : found.front();
 }
 
 std::vector<std::shared_ptr<Publication>> Library::searchPublications(const std::string& query) const {
-    std::vector<std::shared_ptr<Publication>> result;
     if (query.empty()) {
-        return result;
+        return {};
     }
-    std::string qLower = toLowerAscii(query);
-    for (const auto& pub : publications_) {
-        if (toLowerAscii(pub->getTitle()).find(qLower) != std::string::npos ||
-            pub->getIsbn() == query) {
-            result.push_back(pub);
-        }
+    if (auto byIsbn = findByIsbn(query)) {
+        return {byIsbn};
     }
-    return result;
+    return search(query, SearchByTitle());
 }
 
 const Reader* Library::findReader(const std::string& cardNumber) const {
@@ -199,20 +213,13 @@ void Library::loadFromFile(const std::string& filename) {
         if (parts.empty()) {
             continue;
         }
-        if (parts[0] == "BOOK" && parts.size() >= 7) {
-            auto book = std::make_shared<Book>(
-                parts[1], std::stoi(parts[2]), parts[3], parts[4], parts[5]);
+        if ((parts[0] == "BOOK" || parts[0] == "MAGAZINE") && parts.size() >= 7) {
+            auto pub = PublicationFactory::createFromTypeName(
+                parts[0], parts[1], std::stoi(parts[2]), parts[3], parts[4], parts[5]);
             if (parts[6] == "1" && parts.size() >= 8 && !parts[7].empty()) {
-                book->markIssued(parts[7]);
+                pub->markIssued(parts[7]);
             }
-            publications_.push_back(book);
-        } else if (parts[0] == "MAGAZINE" && parts.size() >= 7) {
-            auto mag = std::make_shared<Magazine>(
-                parts[1], std::stoi(parts[2]), parts[3], std::stoi(parts[4]), parts[5]);
-            if (parts[6] == "1" && parts.size() >= 8 && !parts[7].empty()) {
-                mag->markIssued(parts[7]);
-            }
-            publications_.push_back(mag);
+            publications_.push_back(std::move(pub));
         } else if (parts[0] == "READER" && parts.size() >= 3) {
             Reader reader(parts[1], parts[2]);
             for (std::size_t i = 3; i < parts.size(); ++i) {
@@ -228,4 +235,5 @@ void Library::loadFromFile(const std::string& filename) {
 void Library::clear() {
     publications_.clear();
     readers_.clear();
+    searchStrategy_ = std::make_unique<SearchByTitle>();
 }
