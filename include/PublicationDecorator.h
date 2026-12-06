@@ -38,6 +38,18 @@ public:
      */
     const std::shared_ptr<Publication>& getWrapped() const { return wrapped_; }
 
+    /** @copydoc Publication::isIssued */
+    bool isIssued() const override { return wrapped_->isIssued(); }
+
+    /** @copydoc Publication::getIssuedToCard */
+    const std::string& getIssuedToCard() const override { return wrapped_->getIssuedToCard(); }
+
+    /** @copydoc Publication::markIssued */
+    void markIssued(const std::string& cardNumber) override { wrapped_->markIssued(cardNumber); }
+
+    /** @copydoc Publication::markReturned */
+    void markReturned() override { wrapped_->markReturned(); }
+
     /** @copydoc Publication::display */
     void display(std::ostream& os = std::cout) const override;
 

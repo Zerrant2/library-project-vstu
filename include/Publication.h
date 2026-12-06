@@ -53,10 +53,10 @@ public:
     const std::string& getIsbn() const { return isbn_; }
 
     /** @brief Проверяет, выдано ли издание читателю. @return true, если издание на руках. */
-    bool isIssued() const { return issued_; }
+    virtual bool isIssued() const { return issued_; }
 
     /** @brief Возвращает номер билета читателя, у которого находится издание. @return Номер билета или пустая строка. */
-    const std::string& getIssuedToCard() const { return issuedToCard_; }
+    virtual const std::string& getIssuedToCard() const { return issuedToCard_; }
 
     /**
      * @brief Отмечает издание как выданное указанному читателю.
@@ -64,13 +64,13 @@ public:
      * @throws std::runtime_error Если издание уже выдано.
      * @throws std::invalid_argument Если номер билета пуст.
      */
-    void markIssued(const std::string& cardNumber);
+    virtual void markIssued(const std::string& cardNumber);
 
     /**
      * @brief Отмечает возврат издания в библиотечный фонд.
      * @throws std::runtime_error Если издание не числится выданным.
      */
-    void markReturned();
+    virtual void markReturned();
 
     /**
      * @brief Выводит форматированную информацию об издании в поток.
