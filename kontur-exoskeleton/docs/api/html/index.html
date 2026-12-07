@@ -1,0 +1,19 @@
+<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8">
+<title>Контур-МК (KonturMotionCore) v2.1.0 — API Reference (Doxygen)</title>
+<style>body{font-family:Segoe UI,Arial,sans-serif;margin:0;background:#F8FAFC;color:#0F172A}
+header{background:#1E3A5F;color:#fff;padding:18px 28px}
+main{max-width:1050px;margin:24px auto;background:#fff;padding:24px;border-radius:8px;box-shadow:0 2px 10px rgba(0,0,0,.06)}
+table{width:100%;border-collapse:collapse;margin-top:14px}th,td{border:1px solid #CBD5E1;padding:9px 11px;text-align:left}
+th{background:#EFF6FF;color:#1E3A5F}</style></head><body>
+<header><h1 style="margin:0">Контур-МК (KonturMotionCore) v2.1.0</h1>
+<p style="margin:6px 0 0;opacity:.9">API-документация (Doxygen) • Покрытие публичного API: 100 % (187 документирующих блоков)</p></header>
+<main><h2>Заголовочные файлы и классы пространства имён kontur</h2>
+<table><tr><th>Файл</th><th>Классы / типы</th><th>Назначение (@brief)</th><th>Блоков Doxygen</th></tr>
+<tr><td><code>ExoskeletonController.h</code></td><td><strong>ExoskeletonController</strong></td><td>Главный контроллер цикла управления экзоскелетом (паттерн Meyers Singleton).</td><td style='text-align:center;color:#15803D;font-weight:bold'>26</td></tr>
+<tr><td><code>GaitClassifier.h</code></td><td><strong>FeatureSample, GaitClassifier</strong></td><td>Классификатор фаз цикла шага методом k ближайших соседей (k-NN).</td><td style='text-align:center;color:#15803D;font-weight:bold'>15</td></tr>
+<tr><td><code>GaitTypes.h</code></td><td><strong>GaitPhase, TelemetryFrame</strong></td><td>Базовые типы фаз цикла шага и структуры кадра телеметрии модуля «Контур-МК».</td><td style='text-align:center;color:#15803D;font-weight:bold'>25</td></tr>
+<tr><td><code>MotionStrategy.h</code></td><td><strong>MotionStrategy, LevelWalkingStrategy, StairClimbStrategy, SitToStandStrategy, AdaptiveEmgStrategy</strong></td><td>Поведенческий паттерн Strategy для выбора алгоритма управления движением экзоскелета.</td><td style='text-align:center;color:#15803D;font-weight:bold'>19</td></tr>
+<tr><td><code>SafetyMonitor.h</code></td><td><strong>SafetyLimits, SafetyMonitor</strong></td><td>Модуль контроля биомеханической безопасности и аварийного останова (SafeStop).</td><td style='text-align:center;color:#15803D;font-weight:bold'>21</td></tr>
+<tr><td><code>Sensor.h</code></td><td><strong>Sensor, ImuSensor, JointEncoderSensor, FootForceSensor, EmgSensor</strong></td><td>Объявление абстрактного датчика Sensor и конкретных сенсоров экзоскелета.</td><td style='text-align:center;color:#15803D;font-weight:bold'>43</td></tr>
+<tr><td><code>SensorFactory.h</code></td><td><strong>SensorType, SensorFactory</strong></td><td>Порождающий паттерн Factory Method для инстанцирования датчиков экзоскелета.</td><td style='text-align:center;color:#15803D;font-weight:bold'>9</td></tr>
+<tr><td><code>SensorFilterDecorator.h</code></td><td><strong>SensorFilterDecorator, LowPassFilterDecorator, SpikeClampDecorator, CalibrationOffsetDecorator</strong></td><td>Структурный паттерн Decorator для цифровой фильтрации сигналов датчиков.</td><td style='text-align:center;color:#15803D;font-weight:bold'>29</td></tr></table></main></body></html>
