@@ -1,4 +1,6 @@
 #include "ExoskeletonController.h"
+#include "SensorFilterDecorator.h"
+#include <algorithm>
 #include <cmath>
 #include <fstream>
 #include <iomanip>
@@ -8,14 +10,37 @@ namespace kontur {
 
 namespace {
 constexpr double kDegToRad = 3.14159265358979323846 / 180.0;
-constexpr double kPi = 3.14159265358979323846;
 } // namespace
 
-ExoskeletonController::ExoskeletonController(double thighLengthM, double shankLengthM)
-    : classifier_(3), safety_(), thighLengthM_(thighLengthM), shankLengthM_(shankLengthM) {
-    if (thighLengthM_ <= 0.1 || shankLengthM_ <= 0.1) {
+ExoskeletonController::ExoskeletonController()
+    : classifier_(3),
+      safety_(),
+      strategy_(std::make_unique<LevelWalkingStrategy>()),
+      thighLengthM_(0.43),
+      shankLengthM_(0.41) {}
+
+ExoskeletonController& ExoskeletonController::getInstance() {
+    static ExoskeletonController instance;
+    return instance;
+}
+
+void ExoskeletonController::configureLinkLengths(double thighLengthM, double shankLengthM) {
+    if (thighLengthM <= 0.1 || shankLengthM <= 0.1) {
         throw std::invalid_argument("Длины звеньев экзоскелета должны быть больше 0.1 м");
     }
+    thighLengthM_ = thighLengthM;
+    shankLengthM_ = shankLengthM;
+}
+
+void ExoskeletonController::setMotionStrategy(std::unique_ptr<MotionStrategy> strategy) {
+    if (!strategy) {
+        throw std::invalid_argument("Стратегия управления движением не может быть пустой");
+    }
+    strategy_ = std::move(strategy);
+}
+
+std::string ExoskeletonController::getMotionStrategyName() const {
+    return strategy_ ? strategy_->getName() : "None";
 }
 
 void ExoskeletonController::addSensor(std::shared_ptr<Sensor> sensor) {
@@ -53,48 +78,34 @@ std::vector<TelemetryFrame> ExoskeletonController::runGaitCycle(int frames, doub
         frame.stepIndex = i;
         frame.timeSec = phase * cycleDurationSec;
 
-        double hipDeg = 0.0;
-        double kneeDeg = 0.0;
-        double kneeVel = 0.0;
-        double footLoad = 0.0;
-
         for (const auto& s : sensors_) {
             double val = s->readValue(phase);
-            if (s->getType() == "IMU") {
-                hipDeg = val;
-            } else if (s->getType() == "JointEncoder") {
-                kneeDeg = val;
-                if (auto enc = std::dynamic_pointer_cast<JointEncoderSensor>(s)) {
-                    kneeVel = enc->getLastVelocity();
+            std::string type = s->getType();
+            if (type == "IMU") {
+                frame.hipDeg = val;
+            } else if (type == "JointEncoder") {
+                frame.kneeDeg = val;
+                auto raw = unwrapSensor(s);
+                if (auto enc = std::dynamic_pointer_cast<JointEncoderSensor>(raw)) {
+                    frame.kneeVelDegPerSec = enc->getLastVelocity();
                 }
-            } else if (s->getType() == "FootForce") {
-                footLoad = val;
+            } else if (type == "FootForce") {
+                frame.footLoad = val;
+            } else if (type == "EMG") {
+                frame.emgLevel = val;
             }
         }
 
-        frame.hipDeg = hipDeg;
-        frame.kneeDeg = kneeDeg;
-        frame.kneeVelDegPerSec = kneeVel;
-        frame.footLoad = footLoad;
-
-        auto [predPhase, conf] = classifier_.classify(hipDeg, kneeDeg, kneeVel, footLoad);
+        auto [predPhase, conf] = classifier_.classify(
+            frame.hipDeg, frame.kneeDeg, frame.kneeVelDegPerSec, frame.footLoad);
         frame.predictedPhase = predPhase;
         frame.confidence = conf;
 
-        // Жёстко зашитая базовая траектория ровной ходьбы (кандидат на рефакторинг Strategy)
-        frame.targetHipDeg = 18.0 * std::cos(2.0 * kPi * phase) + 3.5 * std::sin(4.0 * kPi * phase) + 3.0;
-        frame.targetKneeDeg = 4.0
-            + 14.0 * std::exp(-std::pow((phase - 0.14) / 0.08, 2.0))
-            + 58.0 * std::exp(-std::pow((phase - 0.72) / 0.13, 2.0));
+        strategy_->computeControl(phase, frame,
+                                  frame.targetHipDeg, frame.targetKneeDeg,
+                                  frame.hipTorqueNm, frame.kneeTorqueNm);
 
-        // Импедансно-гравитационный закон управления моментом
-        double kpHip = 1.6, kpKnee = 1.3, kdKnee = 0.06;
-        double gravHip = 14.5 * std::sin(hipDeg * kDegToRad);
-        double gravKnee = 6.2 * std::sin((hipDeg - kneeDeg) * kDegToRad);
-        frame.hipTorqueNm = kpHip * (frame.targetHipDeg - hipDeg) + gravHip;
-        frame.kneeTorqueNm = kpKnee * (frame.targetKneeDeg - kneeDeg) - kdKnee * kneeVel + gravKnee;
-
-        computeForwardKinematics(hipDeg, kneeDeg, frame.footX_m, frame.footY_m);
+        computeForwardKinematics(frame.hipDeg, frame.kneeDeg, frame.footX_m, frame.footY_m);
         safety_.validateAndClamp(frame);
 
         history_.push_back(frame);
@@ -114,18 +125,21 @@ void ExoskeletonController::exportCsv(const std::string& filename) const {
     if (!out.is_open()) {
         throw std::runtime_error("Не удалось открыть CSV-файл для записи: " + filename);
     }
-    out << "step,time_s,hip_deg,knee_deg,knee_vel,foot_load,phase,conf,hip_tau_nm,knee_tau_nm,foot_x_m,foot_y_m,safety\n";
+    out << "step,time_s,hip_deg,knee_deg,knee_vel,foot_load,emg,phase,conf,target_hip,target_knee,hip_tau_nm,knee_tau_nm,foot_x_m,foot_y_m,safety\n";
     out << std::fixed << std::setprecision(4);
     for (const auto& f : history_) {
         out << f.stepIndex << "," << f.timeSec << "," << f.hipDeg << "," << f.kneeDeg << ","
-            << f.kneeVelDegPerSec << "," << f.footLoad << "," << gaitPhaseToString(f.predictedPhase) << ","
-            << f.confidence << "," << f.hipTorqueNm << "," << f.kneeTorqueNm << ","
+            << f.kneeVelDegPerSec << "," << f.footLoad << "," << f.emgLevel << ","
+            << gaitPhaseToString(f.predictedPhase) << "," << f.confidence << ","
+            << f.targetHipDeg << "," << f.targetKneeDeg << ","
+            << f.hipTorqueNm << "," << f.kneeTorqueNm << ","
             << f.footX_m << "," << f.footY_m << "," << (f.safetyOk ? "OK" : "SAFE_STOP") << "\n";
     }
 }
 
 void ExoskeletonController::displaySummary(std::ostream& os) const {
-    os << "=== Сводка модуля «Контур-МК» ===\n";
+    os << "=== Сводка модуля «Контур-МК» (v2.0 — GoF Patterns) ===\n";
+    os << "Активная стратегия движения: " << getMotionStrategyName() << "\n";
     os << "Подключено датчиков: " << sensors_.size() << "\n";
     for (const auto& s : sensors_) {
         s->display(os);
@@ -144,6 +158,15 @@ void ExoskeletonController::displaySummary(std::ostream& os) const {
            << "Пиковый момент (бедро / колено): " << maxHipTau << " / " << maxKneeTau << " Н*м\n"
            << "Средняя достоверность k-NN: " << (avgConf * 100.0) << " %\n";
     }
+}
+
+void ExoskeletonController::reset() {
+    sensors_.clear();
+    history_.clear();
+    safety_.resetEmergencyStop();
+    strategy_ = std::make_unique<LevelWalkingStrategy>();
+    thighLengthM_ = 0.43;
+    shankLengthM_ = 0.41;
 }
 
 } // namespace kontur

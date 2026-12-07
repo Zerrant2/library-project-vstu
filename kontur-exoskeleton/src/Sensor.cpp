@@ -38,8 +38,6 @@ double ImuSensor::readValue(double cyclePhase) {
     if (!healthy_) {
         throw std::runtime_error("Отказ датчика IMU: " + id_);
     }
-    // Биомеханическая траектория тазобедренного сустава в сагиттальной плоскости:
-    // +21 deg в heel-strike -> -15 deg в pre-swing -> +21 deg к концу swing
     double deg = amplitudeDeg_ * std::cos(2.0 * kPi * p) + 3.5 * std::sin(4.0 * kPi * p) + 3.0 + noiseOffsetDeg_;
     lastValue_ = deg;
     return deg;
@@ -62,13 +60,10 @@ double JointEncoderSensor::readValue(double cyclePhase) {
     if (!healthy_) {
         throw std::runtime_error("Отказ энкодера сустава: " + id_);
     }
-    // Двухпиковая кривая коленного сустава: малый пик амортизации (~15 deg на p=0.14)
-    // и основной пик переноса (~maxFlexionDeg на p=0.72)
     double loadingPeak = 14.0 * std::exp(-std::pow((p - 0.14) / 0.08, 2.0));
     double swingPeak = maxFlexionDeg_ * std::exp(-std::pow((p - 0.72) / 0.13, 2.0));
     double deg = 4.0 + loadingPeak + swingPeak;
 
-    // Производная по фазе (перевод в град/с при длительности шага 1.2 с)
     double dLoading = loadingPeak * (-2.0 * (p - 0.14) / (0.08 * 0.08));
     double dSwing = swingPeak * (-2.0 * (p - 0.72) / (0.13 * 0.13));
     lastVelocityDegPerSec_ = (dLoading + dSwing) / 1.2;
@@ -94,8 +89,6 @@ double FootForceSensor::readValue(double cyclePhase) {
     if (!healthy_) {
         throw std::runtime_error("Отказ датчика нагрузки стопы: " + id_);
     }
-    // Нормированная реакция опоры: 0..0.15 loading (0.2->0.9), 0.15..0.50 stance (~0.95),
-    // 0.50..0.62 pre_swing (0.9->0.15), 0.62..1.0 swing (~0.02)
     double load = 0.02;
     if (p < 0.15) {
         load = 0.20 + 0.72 * (p / 0.15);
@@ -112,6 +105,30 @@ double FootForceSensor::readValue(double cyclePhase) {
 
 void FootForceSensor::display(std::ostream& os) const {
     os << "[Датчик стопы] " << id_ << " | Нагрузка: " << std::fixed << std::setprecision(2)
+       << lastValue_ << " " << unit_ << " | Статус: " << (healthy_ ? "OK" : "ОТКАЗ") << "\n";
+}
+
+EmgSensor::EmgSensor(const std::string& id, double baseActivation)
+    : Sensor(id, "norm"), baseActivation_(baseActivation) {
+    if (baseActivation_ < 0.0 || baseActivation_ > 1.0) {
+        throw std::invalid_argument("Базовый уровень ЭМГ должен быть в диапазоне [0.0; 1.0]");
+    }
+}
+
+double EmgSensor::readValue(double cyclePhase) {
+    double p = wrapPhase(cyclePhase);
+    if (!healthy_) {
+        throw std::runtime_error("Отказ датчика ЭМГ: " + id_);
+    }
+    // Поверхностная ЭМГ четырёхглавой мышцы: всплески при принятии нагрузки и подготовке переноса
+    double burst1 = 0.35 * std::exp(-std::pow((p - 0.10) / 0.09, 2.0));
+    double burst2 = 0.45 * std::exp(-std::pow((p - 0.58) / 0.10, 2.0));
+    lastValue_ = std::clamp(0.15 + baseActivation_ * (burst1 + burst2), 0.0, 1.0);
+    return lastValue_;
+}
+
+void EmgSensor::display(std::ostream& os) const {
+    os << "[ЭМГ] " << id_ << " | Активность мышц: " << std::fixed << std::setprecision(2)
        << lastValue_ << " " << unit_ << " | Статус: " << (healthy_ ? "OK" : "ОТКАЗ") << "\n";
 }
 

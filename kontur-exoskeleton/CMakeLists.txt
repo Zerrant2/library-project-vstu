@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(KonturMotionCore VERSION 1.1.0 LANGUAGES CXX)
+project(KonturMotionCore VERSION 2.0.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -7,6 +7,9 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 add_library(kontur_core STATIC
     src/Sensor.cpp
+    src/SensorFactory.cpp
+    src/MotionStrategy.cpp
+    src/SensorFilterDecorator.cpp
     src/GaitClassifier.cpp
     src/SafetyMonitor.cpp
     src/ExoskeletonController.cpp

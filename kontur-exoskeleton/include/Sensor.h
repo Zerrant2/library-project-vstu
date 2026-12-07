@@ -65,6 +65,17 @@ public:
     void display(std::ostream& os = std::cout) const override;
 };
 
+class EmgSensor : public Sensor {
+private:
+    double baseActivation_;
+
+public:
+    EmgSensor(const std::string& id, double baseActivation = 0.65);
+    double readValue(double cyclePhase) override;
+    std::string getType() const override { return "EMG"; }
+    void display(std::ostream& os = std::cout) const override;
+};
+
 } // namespace kontur
 
 #endif // KONTUR_SENSOR_H
